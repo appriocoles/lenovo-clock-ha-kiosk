@@ -80,6 +80,22 @@ def _require_root(ctx) -> None:
         raise SetupFailed("This needs root (Magisk), and adb doesn't have it. Nothing was changed.")
 
 
+# With Assistant back, Lenovo's Things app hands the volume buttons to it again, and the VolKeys module (step 10)
+# made every press two steps (the owner, 2026-12-11). Magisk's own switch: a "disable" file in the module folder.
+# The [s] keeps pkill's pattern from matching the shell that runs it (it killed its own su shell).
+VOLKEYS_OFF = "/data/adb/modules/lck-volkeys/disable"
+
+
+def volkeys_off(ctx) -> None:
+    su(ctx, f"[ -d /data/adb/modules/lck-volkeys ] && touch {VOLKEYS_OFF}; "
+            "pkill -f 'lck-volkey[s]/service.sh'; pkill -f 'ks.VolKey[s]'", check=False)
+
+
+def volkeys_on(ctx) -> None:
+    su(ctx, f"rm -f {VOLKEYS_OFF}; [ -f /data/adb/modules/lck-volkeys/service.sh ] && "
+            "setsid sh /data/adb/modules/lck-volkeys/service.sh </dev/null >/dev/null 2>&1 &", check=False)
+
+
 def keep(ctx) -> None:
     """Google's apps on and Cast not hidden (a clock set up with Google kept needs nothing changed), then the
     Assistant screen helper. Restarts only if something had been switched off."""
@@ -103,6 +119,7 @@ def keep(ctx) -> None:
     if "none-channel" not in system.channel(ctx):
         raise SetupFailed("Google's updates aren't blocked any more (the update channel isn't none-channel). "
                           "Run lck google off now, and report this with the log.")
+    volkeys_off(ctx)
     install_screen_helper(ctx)
 
 
@@ -123,6 +140,7 @@ def turn_on(ctx, cast: bool = True) -> None:
 def turn_off(ctx) -> None:
     _require_root(ctx)
     remove_screen_helper(ctx)
+    volkeys_on(ctx)
     installed = system._packages(ctx)
     for p in [*ASSISTANT, system.CAST]:
         if p in installed:

@@ -200,3 +200,7 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   device, Settings, Accessibility). **Reported.**
 - Kiosk Satellite accepts `wake_word.enabled=false` over its API and still reports `true`; with `voice.enabled`
   false only Cast records (`dumpsys media.audio_policy`: uid of mediashell only). **Observed.**
+- With Assistant back, the volume buttons work through Lenovo's Things app again, and the VolKeys module on top
+  made every press two steps (the owner). The keep path switches the module off with Magisk's `disable` file.
+  `pkill -f lck-volkeys/...` inside `su -c` killed its own shell (the pattern is in its command line): match
+  with `lck-volkey[s]`. **Observed.**

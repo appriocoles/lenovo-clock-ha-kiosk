@@ -39,7 +39,8 @@ This fork (branch `keep-google`) can keep Google Assistant next to the Home Assi
 - **What changes with KEEP:** Cast and Assistant stay on (about 190 MB of the 1 GB); Kiosk Satellite's own voice is
   off (Android 8.1 lets one app use the mic); Casting Helper isn't added (the real Cast receives casts); a Magisk
   module, **Assistant screen (lck)**, brings Google's listening screen and answers over the dashboard while
-  Assistant talks, then returns to Kiosk Satellite.
+  Assistant talks, then returns to Kiosk Satellite. The volume-button helper (VolKeys) is switched off:
+  Assistant handles the buttons again, and with both every press moved two steps.
 
 ## Clocks
 

@@ -139,7 +139,7 @@ class VerifyStep(Step):
             problems.append("Cast is running. Run: lck setup --from degoogle")
         if not clock.shell(ctx, "pidof", THINGS_APP, check=False).strip():
             problems.append("Lenovo's Things app isn't running, so the light sensor won't work")
-        if not volkeys.running(ctx):
+        if not ctx.state.get("keep_google") and not volkeys.running(ctx):
             problems.append("the volume button helper isn't running. Run: lck setup --from volume-keys")
         if problems:
             raise SetupFailed("Final check failed: " + "; ".join(problems) + ".")

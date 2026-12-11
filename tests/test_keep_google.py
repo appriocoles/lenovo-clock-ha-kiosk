@@ -80,3 +80,17 @@ def test_kiosk_settings_switch_its_voice_off_instead_of_the_mic_gain(tmp_path):
     step.run(ctx)
     assert [p[1] for p in http.patches] == [{"voice.enabled": False}]
     assert step.done(ctx)
+
+
+def test_with_google_kept_the_volume_helper_is_skipped_and_switched_off(tmp_path, monkeypatch):
+    # Assistant handles the buttons again: VolKeys on top made every press two steps (2026-12-11).
+    from lck import volkeys
+    runner = FakeRunner()
+    ctx = ctx_for(tmp_path, runner=runner, ip="10.0.0.7", keep_google=True)
+    assert volkeys.VolumeKeysStep().done(ctx)
+    volkeys.VolumeKeysStep().run(ctx)
+    assert runner.calls == []
+    runner = _keep_runner(installed=[*google.ASSISTANT, system.CAST], disabled=[])
+    google.keep(ctx_for(tmp_path, runner=runner, ip="10.0.0.7"))
+    off = [c[-1] for c in runner.calls if google.VOLKEYS_OFF in c[-1]]
+    assert off and "VolKey[s]" in off[0]

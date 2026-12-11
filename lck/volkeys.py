@@ -102,9 +102,13 @@ class VolumeKeysStep(Step):
     recover = staticmethod(clock.recover_if_lost)   # lost the clock: wait, then start again
 
     def done(self, ctx) -> bool:
+        if ctx.state.get("keep_google"):
+            return True        # Google Assistant takes the buttons from Lenovo's Things app: no helper
         return _installed(ctx) and running(ctx)
 
     def run(self, ctx, sleep=time.sleep) -> None:
+        if ctx.state.get("keep_google"):
+            return
         clock.require_clock(ctx)
         if not _installed(ctx):
             folder = ctx.paths.root / "work" / "lck-volkeys"
