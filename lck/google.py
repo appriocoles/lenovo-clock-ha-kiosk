@@ -188,7 +188,7 @@ def status(ctx) -> dict:
 SCREEN_MODULE = "/data/adb/modules/lck-assistant-screen"
 SCREEN_TMP = "/data/local/tmp/lck-assistant-screen"
 LAUNCHER = "com.google.assistant.launcher/com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity"
-SCREEN_PROP = ("id=lck-assistant-screen\nname=Assistant screen (lck)\nversion=1\nversionCode=1\nauthor=lck\n"
+SCREEN_PROP = ("id=lck-assistant-screen\nname=Assistant screen (lck)\nversion=2\nversionCode=2\nauthor=lck\n"
                "description=Shows Google Assistant's screen over Kiosk Satellite while it listens and answers.\n")
 SCREEN_PID = "/dev/lck-assistant-screen.pid"
 SCREEN_SERVICE = f"""#!/system/bin/sh
@@ -197,6 +197,9 @@ PIDF={SCREEN_PID}
 if [ -f $PIDF ] && grep -q lck-assistant-screen /proc/$(cat $PIDF)/cmdline 2>/dev/null; then exit 0; fi
 echo $$ > $PIDF
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
+# At boot Android Things opens Google's clock face (IOT_LAUNCHER) in front of the HOME app (2026-12-11): put
+# Kiosk Satellite in front once Assistant has settled, and again a little later in case Google's screen won.
+( for d in 15 30; do sleep $d; am start -n {kiosk.PKG}/.HomeAlias >/dev/null 2>&1; done ) &
 LINGER=6
 GEN=/dev/lck-assistant-screen.gen
 echo 0 > $GEN

@@ -204,3 +204,7 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   made every press two steps (the owner). The keep path switches the module off with Magisk's `disable` file.
   `pkill -f lck-volkeys/...` inside `su -c` killed its own shell (the pattern is in its command line): match
   with `lck-volkey[s]`. **Observed.**
+- After a restart with Assistant kept, Android Things opened Google's clock face (`AssistantLauncherActivity`,
+  `IOT_LAUNCHER`) in front of Kiosk Satellite (HOME). The screen helper now brings Kiosk Satellite forward 15 s
+  and 45 s after boot: in front about 25 s after boot, and stayed. Screen helper and VolKeys-off survived the
+  restart. **Observed.**

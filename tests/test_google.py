@@ -223,3 +223,9 @@ def test_off_removes_the_screen_helper(tmp_path, reboots):
                      installed=google.ASSISTANT, disabled=google.ASSISTANT)
     google.turn_off(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp(voice=False)))
     assert any(f"rm -rf {google.SCREEN_MODULE}" in c[-1] for c in runner.calls)
+
+
+def test_after_a_restart_the_helper_puts_kiosk_satellite_in_front_of_googles_clock_face():
+    # Android Things opened AssistantLauncherActivity over the HOME app at boot (2026-12-11).
+    boot = google.SCREEN_SERVICE.split("LINGER=")[0]
+    assert "sys.boot_completed" in boot and "am start -n me.jxl.kiosk_satellite/.HomeAlias" in boot
