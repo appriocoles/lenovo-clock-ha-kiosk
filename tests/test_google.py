@@ -190,3 +190,9 @@ def test_on_stops_before_touching_google_if_kiosk_satellite_keeps_its_mic(tmp_pa
     with pytest.raises(clock.SetupFailed, match="didn't stick"):
         google.turn_on(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp(sticks=False)))
     assert not any("enable" in c for c in runner.calls) and reboots == []
+
+
+def test_the_parked_hide_script_is_outside_magisks_boot_folder():
+    # Magisk runs every executable file in post-fs-data.d, whatever its name.
+    folder = system.HIDE_SCRIPT.rsplit("/", 1)[0]
+    assert not google.HIDE_OFF.startswith(folder + "/")

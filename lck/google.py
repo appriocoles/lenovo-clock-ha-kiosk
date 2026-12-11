@@ -17,7 +17,9 @@ from lck.clock import SetupFailed, shell, su
 
 # The four the degoogle step switches off. Never Lenovo's Things app (system.THINGS_APP).
 ASSISTANT = list(system.DISABLE)
-HIDE_OFF = system.HIDE_SCRIPT + ".off"
+# Out of post-fs-data.d: Magisk runs every executable file there, whatever its name (a ".off" copy
+# left there still hid Cast, 2026-12-11).
+HIDE_OFF = "/data/adb/hide-cast.sh.off"
 # Kiosk Satellite's settings that open the mic: its Voice Satellite, and the wake word that keeps listening
 # in the background. Both off while Google has the mic. Read back through the same API, not the prefs file:
 # a setting left at its default isn't in that file at all.

@@ -180,3 +180,9 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
 - Kiosk Satellite's settings API lists `voice.enabled` (Voice Satellite) and `wake_word.enabled` (wake word,
   "keep listening in the background"); a setting at its default isn't in the prefs file. With Voice Satellite
   off, no input thread was open. **Observed.**
+- Magisk runs **every executable file** in `post-fs-data.d`, not only `*.sh`: renaming `hide-cast.sh` to
+  `hide-cast.sh.off` in place still hid Cast after the restart (`/proc/mounts` showed the bind mount). Park it
+  outside the folder (`/data/adb/hide-cast.sh.off`). **Observed.**
+- While Cast was hidden its data folder (`/data/data/com.google.android.apps.mediashell`) was gone: Android
+  treats a vanished system app as removed. The Google Home link (device credentials) is likely lost with it, so
+  the clock has to be set up again in the Google Home app. **Observed** (folder gone); the lost link is a **Guess**.
