@@ -215,7 +215,7 @@ def test_the_screen_helper_script_reaches_the_clock_byte_for_byte_and_names_both
     script = (tmp_path / "work" / "lck-assistant-screen" / "service.sh").read_bytes()
     assert script == google.SCREEN_SERVICE.encode() and b"\r" not in script
     assert google.LAUNCHER in google.SCREEN_SERVICE and "me.jxl.kiosk_satellite/.HomeAlias" in google.SCREEN_SERVICE
-    assert "OnVoiceInteractionChange active" in google.SCREEN_SERVICE
+    assert "Conversation turn started" in google.SCREEN_SERVICE
 
 
 def test_off_removes_the_screen_helper(tmp_path, reboots):
@@ -229,3 +229,11 @@ def test_after_a_restart_the_helper_puts_kiosk_satellite_in_front_of_googles_clo
     # Android Things opened AssistantLauncherActivity over the HOME app at boot (2026-12-11).
     boot = google.SCREEN_SERVICE.split("LINGER=")[0]
     assert "sys.boot_completed" in boot and "am start -n me.jxl.kiosk_satellite/.HomeAlias" in boot
+
+
+def test_silent_background_turns_dont_flip_the_screen():
+    # "Ignoring conversation turn with closed mic" came with active/inactive every few minutes, no wake word.
+    s = google.SCREEN_SERVICE
+    assert "OnVoiceInteractionChange active" not in s
+    assert "Ignoring conversation turn" not in s.split("loop()")[1].split("esac")[0]
+    assert '[ "$(cat $SHOWN)" = 1 ] || continue' in s     # back to Kiosk Satellite only if the helper left it

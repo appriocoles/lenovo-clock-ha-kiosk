@@ -183,12 +183,12 @@ def status(ctx) -> dict:
 # Google's listening screen (the black screen and coloured bars) and its answer cards are drawn only in its own
 # clock face (assistant.launcher). Behind Kiosk Satellite, Assistant answered by voice with no screen, and Cast
 # crashed on each "Hey Google" ("Can not perform this action after onSaveInstanceState", 2026-12-11). This Magisk
-# module watches Assistant's log: on "OnVoiceInteractionChange active" it brings the clock face forward, and
-# LINGER seconds after the last "inactive" (follow-up questions cancel the wait) it brings Kiosk Satellite back.
+# module watches Assistant's log: when a real turn starts (mic open) it brings the clock face forward, and LINGER
+# seconds after the last "inactive" (follow-up questions cancel the wait) it brings Kiosk Satellite back.
 SCREEN_MODULE = "/data/adb/modules/lck-assistant-screen"
 SCREEN_TMP = "/data/local/tmp/lck-assistant-screen"
 LAUNCHER = "com.google.assistant.launcher/com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity"
-SCREEN_PROP = ("id=lck-assistant-screen\nname=Assistant screen (lck)\nversion=2\nversionCode=2\nauthor=lck\n"
+SCREEN_PROP = ("id=lck-assistant-screen\nname=Assistant screen (lck)\nversion=3\nversionCode=3\nauthor=lck\n"
                "description=Shows Google Assistant's screen over Kiosk Satellite while it listens and answers.\n")
 SCREEN_PID = "/dev/lck-assistant-screen.pid"
 SCREEN_SERVICE = f"""#!/system/bin/sh
@@ -202,16 +202,21 @@ until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
 ( for d in 15 30; do sleep $d; am start -n {kiosk.PKG}/.HomeAlias >/dev/null 2>&1; done ) &
 LINGER=6
 GEN=/dev/lck-assistant-screen.gen
-echo 0 > $GEN
+SHOWN=/dev/lck-assistant-screen.shown
+echo 0 > $GEN; echo 0 > $SHOWN
+# Real turns only: Assistant also runs silent turns every few minutes ("Ignoring conversation turn with closed mic",
+# then active/inactive within a second), which flipped the screen with no wake word (2026-12-11).
 loop() {{
   logcat -T 1 -s chromium:I | while read -r l; do
     case "$l" in
-      *"OnVoiceInteractionChange active"*)
+      *"OnConversationTurnStarted] Conversation turn started"*)
         echo $(( $(cat $GEN) + 1 )) > $GEN
-        am start -n {LAUNCHER} >/dev/null 2>&1 ;;
+        [ "$(cat $SHOWN)" = 1 ] || {{ echo 1 > $SHOWN; am start -n {LAUNCHER} >/dev/null 2>&1; }} ;;
       *"OnVoiceInteractionChange inactive"*)
+        [ "$(cat $SHOWN)" = 1 ] || continue
         g=$(( $(cat $GEN) + 1 )); echo $g > $GEN
-        ( sleep $LINGER; [ "$(cat $GEN)" = "$g" ] && am start -n {kiosk.PKG}/.HomeAlias >/dev/null 2>&1 ) & ;;
+        ( sleep $LINGER; [ "$(cat $GEN)" = "$g" ] && echo 0 > $SHOWN &&
+          am start -n {kiosk.PKG}/.HomeAlias >/dev/null 2>&1 ) & ;;
     esac
   done
 }}

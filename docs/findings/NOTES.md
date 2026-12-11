@@ -208,3 +208,7 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   `IOT_LAUNCHER`) in front of Kiosk Satellite (HOME). The screen helper now brings Kiosk Satellite forward 15 s
   and 45 s after boot: in front about 25 s after boot, and stayed. Screen helper and VolKeys-off survived the
   restart. **Observed.**
+- Assistant runs silent background turns every few minutes (`Ignoring conversation turn with closed mic`, then
+  `OnVoiceInteractionChange active` and `inactive` within a second), which made the first screen helper flip to
+  Google's clock face and back with no wake word (the owner). The helper now starts on `Conversation turn started.`
+  (only real, mic-open turns) and returns to Kiosk Satellite only if it left it. **Observed.**
