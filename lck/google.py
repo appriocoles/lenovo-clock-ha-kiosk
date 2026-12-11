@@ -18,31 +18,42 @@ from lck.clock import SetupFailed, shell, su
 # The four the degoogle step switches off. Never Lenovo's Things app (system.THINGS_APP).
 ASSISTANT = list(system.DISABLE)
 HIDE_OFF = system.HIDE_SCRIPT + ".off"
-VOICE_KEY = "voice.enabled"
+# Kiosk Satellite's settings that open the mic: its Voice Satellite, and the wake word that keeps listening
+# in the background. Both off while Google has the mic. Read back through the same API, not the prefs file:
+# a setting left at its default isn't in that file at all.
+VOICE_KEYS = ("voice.enabled", "wake_word.enabled")
 _sleep = time.sleep
 
 
-def _voice(xml: str) -> bool | None:
-    m = re.search(r'name="flutter\.ks\.voice\.enabled" value="(true|false)"', xml)
-    return None if not m else m.group(1) == "true"
+def _api(ctx):
+    secret = plugin._secret(ctx)
+    if not secret:
+        raise SetupFailed("Couldn't sign in to Kiosk Satellite's remote admin. Nothing was changed.")
+    ip = clock.wifi_ip(ctx) or ctx.state.get("ip")
+    return (f"http://{ip}:{plugin.PORT}/api/settings",
+            {"Authorization": "Bearer " + plugin.token(secret)})
+
+
+def kiosk_voice(ctx) -> dict:
+    """The current value of each VOICE_KEYS setting."""
+    url, headers = _api(ctx)
+    r = kiosk._http(ctx).get(url, headers=headers, timeout=30)
+    r.raise_for_status()
+    return {s["key"]: s.get("value") for s in r.json().get("settings", []) if s.get("key") in VOICE_KEYS}
 
 
 def set_kiosk_voice(ctx, on: bool) -> None:
-    """Kiosk Satellite's voice (wake word and Assist), through its remote admin, as kiosk.set_mic_gain does."""
-    secret = plugin._secret(ctx)
-    if not secret:
-        raise SetupFailed("Couldn't sign in to Kiosk Satellite to change its voice setting. Nothing else was "
-                          "changed.")
-    ip = clock.wifi_ip(ctx) or ctx.state.get("ip")
-    r = kiosk._http(ctx).patch(f"http://{ip}:{plugin.PORT}/api/settings", json={VOICE_KEY: on},
-                               headers={"Authorization": "Bearer " + plugin.token(secret)}, timeout=30)
+    """Kiosk Satellite's voice and wake word, through its remote admin, as kiosk.set_mic_gain does."""
+    url, headers = _api(ctx)
+    r = kiosk._http(ctx).patch(url, json={k: on for k in VOICE_KEYS}, headers=headers, timeout=30)
     r.raise_for_status()
     rejected = r.json().get("rejected") or []
     if rejected:
         raise SetupFailed(f"Kiosk Satellite rejected settings: {', '.join(rejected)}")
-    if _voice(kiosk._prefs(ctx)) is not on:
-        raise SetupFailed("Kiosk Satellite accepted the voice setting but it didn't stick.")
-    ctx.ui.say(f"Kiosk Satellite's voice is {'on' if on else 'off'}.")
+    now = kiosk_voice(ctx)
+    if any(now.get(k) is not on for k in VOICE_KEYS):
+        raise SetupFailed("Kiosk Satellite accepted the voice settings but they didn't stick.")
+    ctx.ui.say(f"Kiosk Satellite's voice and wake word are {'on' if on else 'off'}.")
 
 
 def _wait_saved(ctx, packages, disabled: bool, timeout=45) -> bool:
@@ -119,7 +130,7 @@ def status(ctx) -> dict:
     report = {
         "update channel": system.channel(ctx).rsplit(" ", 1)[-1] or "?",
         "free RAM": f"{int(m.group(1)) // 1024} MB" if m else "?",
-        "Kiosk Satellite voice": {True: "on", False: "off", None: "?"}[_voice(kiosk._prefs(ctx))],
+        **{f"Kiosk Satellite {k}": {True: "on", False: "off"}.get(v, "?") for k, v in kiosk_voice(ctx).items()},
         "Kiosk Satellite home screen": "yes" if kiosk.home_app(ctx).startswith(kiosk.PKG + "/") else "no",
         **apps,
     }

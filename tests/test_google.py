@@ -31,12 +31,20 @@ def _restrictions(disabled) -> Result:
 
 
 class FakeHttp:
-    def __init__(self):
-        self.patches = []
+    """Kiosk Satellite's settings API: PATCH stores, GET lists every setting as {key, value}."""
+    def __init__(self, voice=True, sticks=True):
+        self.patches, self.sticks = [], sticks
+        self.values = {k: voice for k in google.VOICE_KEYS}
 
     def patch(self, url, json=None, headers=None, timeout=None):
         self.patches.append((url, json, headers))
+        if self.sticks:
+            self.values.update(json)
         return _Resp({"rejected": []})
+
+    def get(self, url, headers=None, timeout=None):
+        return _Resp({"settings": [{"key": "audio.mic_gain_db", "value": 24},
+                                   *({"key": k, "value": v} for k, v in self.values.items())]})
 
 
 class _Resp:
@@ -83,7 +91,7 @@ def test_on_frees_the_mic_then_enables_assistant_and_restarts_once(tmp_path, reb
     http, ui = FakeHttp(), FakeUI()
     google.turn_on(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7", http=http))
     (url, body, headers), = http.patches
-    assert (url, body) == ("http://10.0.0.7:2324/api/settings", {"voice.enabled": False})
+    assert (url, body) == ("http://10.0.0.7:2324/api/settings", {"voice.enabled": False, "wake_word.enabled": False})
     payload, sig = headers["Authorization"].removeprefix("Bearer ").split(".")
     assert base64.urlsafe_b64decode(sig) == hmac.new(SECRET.encode(), payload.encode(), hashlib.sha256).digest()
     enabled = [c[-1] for c in runner.calls if c[-2:-1] == ["enable"]]
@@ -132,12 +140,12 @@ def test_off_puts_back_what_the_setup_left(tmp_path, reboots):
                      installed=google.ASSISTANT, disabled=google.ASSISTANT)
     runner.responses[BASE + ("shell", "su", "-c", f"'test -e {google.HIDE_OFF} && echo present'")] = \
         Result(0, "present\n")
-    http = FakeHttp()
+    http = FakeHttp(voice=False)
     google.turn_off(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=http))
     disabled = [c[-1] for c in runner.calls if "disable-user" in c]
     assert disabled == google.ASSISTANT
     assert any(c[-1] == f"'mv {google.HIDE_OFF} {system.HIDE_SCRIPT}'" for c in runner.calls)
-    assert http.patches[0][1] == {"voice.enabled": True}
+    assert http.patches[0][1] == {"voice.enabled": True, "wake_word.enabled": True}
     assert len(reboots) == 1
 
 
@@ -166,11 +174,19 @@ def test_status_reads_only(tmp_path):
     runner = _runner(_prefs(False), _restrictions([]), installed=google.ASSISTANT, disabled=[])
     runner.responses[BASE + ("shell", "cat", "/proc/meminfo")] = Result(0, "MemAvailable:     516116 kB\n")
     ui = FakeUI()
-    r = google.status(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7"))
+    r = google.status(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7", http=FakeHttp(voice=False)))
     assert r["update channel"] == "none-channel" and r["free RAM"] == "504 MB"
-    assert r["Kiosk Satellite voice"] == "off"
+    assert r["Kiosk Satellite voice.enabled"] == "off" and r["Kiosk Satellite wake_word.enabled"] == "off"
     assert r["com.google.assistant.core"] == "on, running"
     assert r[system.CAST] == "not installed, running" or r[system.CAST].startswith("not installed")
     changing = ("enable", "disable-user", "reboot", "mv", "settings")
     assert not any(w in c for c in runner.calls for w in changing)
     assert not any(SECRET in l for l in ui.lines)
+
+
+def test_on_stops_before_touching_google_if_kiosk_satellite_keeps_its_mic(tmp_path, reboots):
+    runner = _runner(_prefs(True), _restrictions(google.ASSISTANT), installed=google.ASSISTANT,
+                     disabled=google.ASSISTANT)
+    with pytest.raises(clock.SetupFailed, match="didn't stick"):
+        google.turn_on(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp(sticks=False)))
+    assert not any("enable" in c for c in runner.calls) and reboots == []

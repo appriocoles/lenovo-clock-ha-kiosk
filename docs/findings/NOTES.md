@@ -168,3 +168,15 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   saved network won't join. **Observed.**
 - A factory reset while online unlinks the clock from Google on Google's side; a restore can't relink it.
   **Observed.**
+
+## Keeping Google Assistant (fork, 2026-12-11)
+
+- **Assistant needs Cast.** With `assistant.core`, `assistant.launcher`, `checkin` and `customcheckin` enabled
+  again and Cast still hidden by `hide-cast.sh`, `assistant.core` logs every 5 s: `CastManagerHelper: Starting
+  cast with MaxOutputVolume: 80, … AudioInputMicSensitivity: -35 …`, then `Cast APK was not found`, and retries.
+  No app opens the mic (`dumpsys media.audio_flinger` lists no input thread) and "Hey Google" gets no answer.
+  The voice pipeline (mic, hotword) lives in Cast's engine, so Cast must run for Assistant. **Observed.**
+- With the check-ins enabled again, the update channel stayed `none-channel` after the restart. **Observed.**
+- Kiosk Satellite's settings API lists `voice.enabled` (Voice Satellite) and `wake_word.enabled` (wake word,
+  "keep listening in the background"); a setting at its default isn't in the prefs file. With Voice Satellite
+  off, no input thread was open. **Observed.**
