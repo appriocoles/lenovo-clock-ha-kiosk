@@ -26,6 +26,21 @@ Smart Display 8, and it looks and works the same way.
 > **it can brick the clock.** The tool makes a full backup first and won't go on without one. No warranty, no
 > support.
 
+## Fork: keep Google Assistant ("Hey Google")
+
+This fork (branch `keep-google`) can keep Google Assistant next to the Home Assistant dashboard.
+
+- **Setup asks first:** `lck setup` asks KEEP or OFF before it touches the clock (or pass `--keep-google` /
+  `--no-google`). With KEEP, the clock must be set up in the Google Home app, and answer "Hey Google", **before
+  the backup**: the pairing comes from the backup, and Cast is never hidden, so it survives.
+- **Already converted clock:** `lck google on --ip <clock>` (and `lck google off` to undo; `lck google status` only
+  reads). If Cast was hidden before, its data is gone: set the clock up again in Google Home.
+- **Pairing tip:** switch the phone's Secure DNS (Private DNS) off while setting the clock up in Google Home.
+- **What changes with KEEP:** Cast and Assistant stay on (about 190 MB of the 1 GB); Kiosk Satellite's own voice is
+  off (Android 8.1 lets one app use the mic); Casting Helper isn't added (the real Cast receives casts); a Magisk
+  module, **Assistant screen (lck)**, brings Google's listening screen and answers over the dashboard while
+  Assistant talks, then returns to Kiosk Satellite.
+
 ## Clocks
 
 |    | Clock | Model | Status |

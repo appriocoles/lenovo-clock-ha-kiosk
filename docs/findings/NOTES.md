@@ -188,3 +188,15 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   the clock has to be set up again in the Google Home app. **Observed** (folder gone); the lost link is a **Guess**.
 - **Linking again (2026-12-11):** with Cast back, the clock showed Google's setup screen (`chrome://home/home.html?setup_screen_only`, a 4-letter code, `LenovoSmartClock6917`). Google Home's setup kept failing with "connected to Ethernet" / "lost connection": the app fell back to plain HTTP on 8008, the clock stripped the Wi-Fi fields from `eureka_info` and refused `set_eureka_info` (`Access denied … (Unencrypted)`, 403). The clock side was fine throughout: 8443 answered, the device certificate chain (Lenovo → Android Things Cast Intermediate CA → Cast Root CA) is valid to 2037–2039, the device-auth signature verifies, and it isn't in the Cast CRL. It linked once the phone's **Secure DNS (Android Private DNS) was switched off** (phone on the clock's Wi-Fi, network DNS filtering also off): `linked status: LINKED`, setup state 60. So the unlocked bootloader and Magisk don't stop linking. **Observed.** Which of the two DNS changes mattered is a **Guess**: Private DNS is the likelier one (the earlier failed run already had the network filter off).
 - Linked, with Kiosk Satellite as HOME: Kiosk Satellite stays in front; about 420 MB free with Cast, Assistant and the dashboard; channel still `none-channel`. **Observed.**
+- **Assistant's screen:** behind Kiosk Satellite (as HOME), Assistant heard "Hey Google" and recognised the words,
+  but logged `UiEventCallbackManager: RPC onDisplayEvent failed. No attached client` and ended turns with
+  `FINISHED_WITHOUT_RESPONDING`: its UI client is Google's clock face, `assistant.launcher`
+  (`AssistantLauncherActivity`). With the clock face opened once and Kiosk Satellite on top, it answered by voice
+  but showed nothing, and Cast crashed on the next "Hey Google" (`IllegalStateException: Can not perform this action
+  after onSaveInstanceState`), then said "something went wrong". A root script that brings the clock face forward on
+  `OnVoiceInteractionChange active` (tag `chromium`) and Kiosk Satellite back 6 s after the last `inactive` shows
+  the listening bars and answers, with no crash since. **Observed** (the owner: "working perfect").
+- No start chime on "Hey Google": Google's displays play none unless "Play start sound" is on (Google Home, the
+  device, Settings, Accessibility). **Reported.**
+- Kiosk Satellite accepts `wake_word.enabled=false` over its API and still reports `true`; with `voice.enabled`
+  false only Cast records (`dumpsys media.audio_policy`: uid of mediashell only). **Observed.**

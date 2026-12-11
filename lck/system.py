@@ -87,6 +87,38 @@ WIFI_SAVED_BACKUP = ("A backup of this clock is already saved, and the setup use
                      "it was when that backup was made.")
 
 
+KEEP_GOOGLE_WHY = (
+    "Google Assistant (\"Hey Google\") can stay, next to your Home Assistant dashboard. It needs Cast, so Cast stays "
+    "on (about 190 MB of the clock's 1 GB), and Kiosk Satellite's own voice (Home Assistant Assist) is switched off: "
+    "on this Android only one app can use the mic. Google keeps the clock's pairing only if Cast is never hidden, "
+    "and the pairing comes from the backup: so the clock must be set up in the Google Home app, and answer "
+    "\"Hey Google\", before the backup is made. Pairing tip: switch the phone's Secure DNS (Private DNS) off while "
+    "setting it up in Google Home.")
+KEEP_GOOGLE_QUESTION = "Type KEEP to keep Google Assistant, or OFF to switch Google off (Home Assistant voice): "
+PAIRED_QUESTION = "Is the clock set up in Google Home, and does it answer \"Hey Google\" now? Type YES or NO: "
+
+
+def ask_keep_google(ctx) -> bool:
+    """Asked before the clock is touched (the owner's design, 2026-12-11)."""
+    ctx.ui.say(KEEP_GOOGLE_WHY)
+    while True:
+        answer = ctx.ui.ask(KEEP_GOOGLE_QUESTION).strip().lower()
+        if answer in ("off", "no", "n"):
+            return False
+        if answer in ("keep", "k"):
+            break
+        ctx.ui.say(f'"{answer}" isn\'t an answer here. Type KEEP or OFF.')
+    while True:
+        answer = ctx.ui.ask(PAIRED_QUESTION).strip().lower()
+        if answer in ("yes", "y"):
+            return True
+        if answer in ("no", "n"):
+            raise SetupFailed("Set the clock up in the Google Home app first (with the phone's Secure DNS off), "
+                              "check it answers \"Hey Google\", then run the same command again. Nothing on the "
+                              "clock was changed.")
+        ctx.ui.say(f'"{answer}" isn\'t an answer here. Type YES or NO.')
+
+
 def ask_wifi_ready(ctx) -> bool:
     """Step 1's full stop (the person's wording, e2e run 5): YES, the clock is on a working Wi-Fi now
     (the backup then carries it), or NO, the Wi-Fi name and password are typed in later."""
@@ -347,10 +379,18 @@ class DegoogleStep(Step):
     def done(self, ctx) -> bool:
         installed = _packages(ctx)
         disabled = _packages(ctx, "-d")
+        if ctx.state.get("keep_google"):
+            from lck import google
+            return (CAST in installed and CAST not in disabled and not any(p in disabled for p in DISABLE)
+                    and google.screen_helper_running(ctx))
         return CAST not in installed and all(p in disabled or p not in installed for p in DISABLE)
 
     def run(self, ctx) -> None:
         clock.require_clock(ctx)
+        if ctx.state.get("keep_google"):
+            from lck import google
+            google.keep(ctx)
+            return
         installed = _packages(ctx)
         # Cast: only the Magisk boot script has kept it off through restarts on the clocks tested.
         # Uninstalling for user 0, with or without disabling first and a restart between (e2e runs 2

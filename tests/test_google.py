@@ -60,16 +60,23 @@ class _Resp:
         pass
 
 
-def _runner(prefs, restrictions, installed, disabled, channel="none-channel", root=True):
+def _runner(prefs, restrictions, installed, disabled, channel="none-channel", root=True, hidden=False):
+    """disabled: the packages switched off, or a list of such lists, one per look (before, after a restart)."""
     pk = lambda names: Result(0, "".join(f"package:{p}\n" for p in names))
+    looks = [pk(d) for d in disabled] if disabled and isinstance(disabled[0], list) else pk(disabled)
     return FakeRunner({
+        BASE + ("shell", "su", "-c", f"'test -e {system.HIDE_SCRIPT} && echo present'"):
+            Result(0, "present\n" if hidden else ""),
+        BASE + ("shell", "su", "-c", f"'grep -q {google.SCREEN_MODULE}/service.sh "
+                                     f"/proc/$(cat {google.SCREEN_PID})/cmdline && echo running'"):
+            Result(0, "running\n"),
         BASE + ("get-state",): Result(0, "device\n"),
         BASE + ("shell", "getprop", "ro.product.device"): Result(0, "mt8167s_som\n"),
         BASE + ("shell", "su", "-c", "id"): Result(0, "uid=0(root)\n") if root else Result(127, "su: not found\n"),
         BASE + ("shell", "su", "-c", f"'cat {system.RESTRICTIONS}'"): restrictions,
         BASE + ("shell", "su", "-c", f"'cat {google.kiosk.PREFS}'"): prefs,
         BASE + ("shell", "pm", "list", "packages", "--user", "0"): pk(installed),
-        BASE + ("shell", "pm", "list", "packages", "-d", "--user", "0"): pk(disabled),
+        BASE + ("shell", "pm", "list", "packages", "-d", "--user", "0"): looks,
         BASE + ("shell", "update_engine_client", "--show_channel"): Result(0, f"Target Channel: {channel}\n"),
         BASE + ("shell", "pidof"): Result(0, "842\n"),
         BASE + ("shell", "ip", "-4", "addr", "show", "wlan0"): Result(0, "inet 10.0.0.7/24\n"),
@@ -87,11 +94,11 @@ def reboots(monkeypatch):
 def test_on_frees_the_mic_then_enables_assistant_and_restarts_once(tmp_path, reboots):
     runner = _runner([_prefs(True), _prefs(False)],
                      [_restrictions(google.ASSISTANT), _restrictions([])],
-                     installed=google.ASSISTANT, disabled=[])
+                     installed=google.ASSISTANT, disabled=[google.ASSISTANT, []])
     http, ui = FakeHttp(), FakeUI()
     google.turn_on(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7", http=http))
     (url, body, headers), = http.patches
-    assert (url, body) == ("http://10.0.0.7:2324/api/settings", {"voice.enabled": False, "wake_word.enabled": False})
+    assert (url, body) == ("http://10.0.0.7:2324/api/settings", {"voice.enabled": False})
     payload, sig = headers["Authorization"].removeprefix("Bearer ").split(".")
     assert base64.urlsafe_b64decode(sig) == hmac.new(SECRET.encode(), payload.encode(), hashlib.sha256).digest()
     enabled = [c[-1] for c in runner.calls if c[-2:-1] == ["enable"]]
@@ -100,7 +107,7 @@ def test_on_frees_the_mic_then_enables_assistant_and_restarts_once(tmp_path, reb
     first_enable = next(i for i, c in enumerate(runner.calls) if "enable" in c)
     assert any("voice.enabled" in str(p) for p in http.patches) and first_enable > 0
     assert len(reboots) == 1
-    assert not any("mediashell" in " ".join(c) for c in runner.calls)   # Cast stays hidden by default
+    assert not any("pm enable com.google.android.apps.mediashell" in " ".join(c) for c in runner.calls)
 
 
 def test_on_never_touches_lenovos_things_app():
@@ -125,10 +132,14 @@ def test_on_stops_if_updates_are_no_longer_blocked(tmp_path, reboots):
         google.turn_on(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp()))
 
 
-def test_on_with_cast_moves_the_hide_script_aside_and_enables_cast(tmp_path, reboots):
+def test_on_brings_a_hidden_cast_back_assistant_runs_inside_it(tmp_path, reboots):
+    # 2026-12-11: with Cast hidden, assistant.core logged "Cast APK was not found" every 5 s and never listened.
     runner = _runner([_prefs(True), _prefs(False)], [_restrictions(google.ASSISTANT), _restrictions([])],
-                     installed=[*google.ASSISTANT, system.CAST], disabled=[])
-    google.turn_on(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp()), cast=True)
+                     installed=[*google.ASSISTANT, system.CAST], disabled=[google.ASSISTANT, [system.CAST]],
+                     hidden=True)
+    ui = FakeUI()
+    google.turn_on(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7", http=FakeHttp()))
+    assert any("Google Home" in l for l in ui.lines)       # Cast's data went with the hiding: pair again
     moved = [c[-1] for c in runner.calls if c[-3:-1] == ["su", "-c"] and "mv " in c[-1]]
     assert moved == [f"'mv {system.HIDE_SCRIPT} {google.HIDE_OFF}'"]
     assert ["enable", system.CAST] == [c for c in runner.calls if c[-1] == system.CAST][-1][-2:]
@@ -145,13 +156,13 @@ def test_off_puts_back_what_the_setup_left(tmp_path, reboots):
     disabled = [c[-1] for c in runner.calls if "disable-user" in c]
     assert disabled == google.ASSISTANT
     assert any(c[-1] == f"'mv {google.HIDE_OFF} {system.HIDE_SCRIPT}'" for c in runner.calls)
-    assert http.patches[0][1] == {"voice.enabled": True, "wake_word.enabled": True}
+    assert http.patches[0][1] == {"voice.enabled": True}
     assert len(reboots) == 1
 
 
 def test_secrets_never_reach_a_command_line_or_the_screen(tmp_path, reboots):
     runner = _runner([_prefs(True), _prefs(False)], [_restrictions(google.ASSISTANT), _restrictions([])],
-                     installed=google.ASSISTANT, disabled=[])
+                     installed=google.ASSISTANT, disabled=[google.ASSISTANT, []])
     ui = FakeUI()
     google.turn_on(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7", http=FakeHttp()))
     for secret in (SECRET, PASSWORD):
@@ -196,3 +207,19 @@ def test_the_parked_hide_script_is_outside_magisks_boot_folder():
     # Magisk runs every executable file in post-fs-data.d, whatever its name.
     folder = system.HIDE_SCRIPT.rsplit("/", 1)[0]
     assert not google.HIDE_OFF.startswith(folder + "/")
+
+
+def test_the_screen_helper_script_reaches_the_clock_byte_for_byte_and_names_both_apps(tmp_path, reboots):
+    runner = _runner(_prefs(False), _restrictions([]), installed=google.ASSISTANT, disabled=[])
+    google.install_screen_helper(ctx_for(tmp_path, runner=runner, ip="10.0.0.7"))
+    script = (tmp_path / "work" / "lck-assistant-screen" / "service.sh").read_bytes()
+    assert script == google.SCREEN_SERVICE.encode() and b"\r" not in script
+    assert google.LAUNCHER in google.SCREEN_SERVICE and "me.jxl.kiosk_satellite/.HomeAlias" in google.SCREEN_SERVICE
+    assert "OnVoiceInteractionChange active" in google.SCREEN_SERVICE
+
+
+def test_off_removes_the_screen_helper(tmp_path, reboots):
+    runner = _runner([_prefs(False), _prefs(True)], [_restrictions([]), _restrictions(google.ASSISTANT)],
+                     installed=google.ASSISTANT, disabled=google.ASSISTANT)
+    google.turn_off(ctx_for(tmp_path, runner=runner, ip="10.0.0.7", http=FakeHttp(voice=False)))
+    assert any(f"rm -rf {google.SCREEN_MODULE}" in c[-1] for c in runner.calls)

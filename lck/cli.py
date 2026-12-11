@@ -36,6 +36,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="list the steps, change nothing")
     s.add_argument("--from", dest="start_from", metavar="STEP", help="start at STEP")
     s.add_argument("--restart", action="store_true", help="forget saved progress")
+    g0 = s.add_mutually_exclusive_group()
+    g0.add_argument("--keep-google", dest="keep_google", action="store_true", default=None,
+                    help="keep Google Assistant (the clock must answer \"Hey Google\" before the backup)")
+    g0.add_argument("--no-google", dest="keep_google", action="store_false",
+                    help="switch Google off (Home Assistant voice)")
     s.add_argument("--skip-backup", action="store_true",
                    help="skip the backup (asks first; only for a clock that's already converted)")
 
@@ -265,6 +270,8 @@ def _setup(args) -> int:
     ctx = _context(args)
     ctx.dry_run = args.dry_run
     ctx.state["skip_backup"] = args.skip_backup
+    if args.keep_google is not None:
+        ctx.state["keep_google"] = args.keep_google
     fresh = args.restart or not (ctx.paths.progress / f"{ctx.state.get('progress_id')}.json").exists()
     if not ctx.state.get("ip") and not args.dry_run:
         # UX run 1: a converted clock wasn't recognised without --ip. Ask only what adb already knows.

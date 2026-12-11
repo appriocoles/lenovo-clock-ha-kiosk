@@ -249,6 +249,9 @@ class SettingsStep(Step):
     recover = staticmethod(clock.recover_if_lost)   # lost the clock: wait, then start again
 
     def done(self, ctx) -> bool:
+        if ctx.state.get("keep_google"):
+            from lck import google
+            return self._home(ctx) and google.kiosk_voice(ctx).get(google.VOICE_KEY) is False
         return self._home(ctx) and _mic_gain(_prefs(ctx)) == MIC_GAIN_DB
 
     @staticmethod
@@ -259,7 +262,11 @@ class SettingsStep(Step):
         clock.require_clock(ctx)
         if not self._home(ctx):       # a clock set up before the mic gain only needs the gain
             self._wizard(ctx)
-        set_mic_gain(ctx)
+        if ctx.state.get("keep_google"):
+            from lck import google
+            google.set_kiosk_voice(ctx, False)    # the mic is Google's: one recorder at a time on Android 8.1
+        else:
+            set_mic_gain(ctx)
 
     def _wizard(self, ctx) -> None:
         shell(ctx, "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1", check=False)

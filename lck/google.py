@@ -20,10 +20,12 @@ ASSISTANT = list(system.DISABLE)
 # Out of post-fs-data.d: Magisk runs every executable file there, whatever its name (a ".off" copy
 # left there still hid Cast, 2026-12-11).
 HIDE_OFF = "/data/adb/hide-cast.sh.off"
-# Kiosk Satellite's settings that open the mic: its Voice Satellite, and the wake word that keeps listening
-# in the background. Both off while Google has the mic. Read back through the same API, not the prefs file:
-# a setting left at its default isn't in that file at all.
-VOICE_KEYS = ("voice.enabled", "wake_word.enabled")
+# Kiosk Satellite's Voice Satellite opens the mic; off while Google has it. Its wake word setting is shown too, but
+# not switched: Kiosk Satellite accepts wake_word.enabled=false and still reports true, and with the Voice Satellite
+# off only Cast records (dumpsys media.audio_policy, 2026-12-11). Read back through the API, not the prefs file: a
+# setting left at its default isn't in that file at all.
+VOICE_KEY = "voice.enabled"
+VOICE_KEYS = (VOICE_KEY, "wake_word.enabled")
 _sleep = time.sleep
 
 
@@ -47,15 +49,14 @@ def kiosk_voice(ctx) -> dict:
 def set_kiosk_voice(ctx, on: bool) -> None:
     """Kiosk Satellite's voice and wake word, through its remote admin, as kiosk.set_mic_gain does."""
     url, headers = _api(ctx)
-    r = kiosk._http(ctx).patch(url, json={k: on for k in VOICE_KEYS}, headers=headers, timeout=30)
+    r = kiosk._http(ctx).patch(url, json={VOICE_KEY: on}, headers=headers, timeout=30)
     r.raise_for_status()
     rejected = r.json().get("rejected") or []
     if rejected:
         raise SetupFailed(f"Kiosk Satellite rejected settings: {', '.join(rejected)}")
-    now = kiosk_voice(ctx)
-    if any(now.get(k) is not on for k in VOICE_KEYS):
-        raise SetupFailed("Kiosk Satellite accepted the voice settings but they didn't stick.")
-    ctx.ui.say(f"Kiosk Satellite's voice and wake word are {'on' if on else 'off'}.")
+    if kiosk_voice(ctx).get(VOICE_KEY) is not on:
+        raise SetupFailed("Kiosk Satellite accepted the voice setting but it didn't stick.")
+    ctx.ui.say(f"Kiosk Satellite's voice is {'on' if on else 'off'}.")
 
 
 def _wait_saved(ctx, packages, disabled: bool, timeout=45) -> bool:
@@ -79,18 +80,37 @@ def _require_root(ctx) -> None:
         raise SetupFailed("This needs root (Magisk), and adb doesn't have it. Nothing was changed.")
 
 
-def turn_on(ctx, cast: bool = False) -> None:
+def keep(ctx) -> None:
+    """Google's apps on and Cast not hidden (a clock set up with Google kept needs nothing changed), then the
+    Assistant screen helper. Restarts only if something had been switched off."""
+    disabled = system._packages(ctx, "-d")
+    off = [p for p in ASSISTANT if p in disabled]
+    hidden = "present" in su(ctx, f"test -e {system.HIDE_SCRIPT} && echo present", check=False)
+    for p in off:
+        shell(ctx, "pm", "enable", p, check=False)
+    if hidden:
+        # Out of post-fs-data.d: Magisk runs every executable file there, whatever its name.
+        su(ctx, f"mv {system.HIDE_SCRIPT} {HIDE_OFF}", check=False)
+    if off or hidden:
+        if not _wait_saved(ctx, off, disabled=False):
+            ctx.ui.say("Android hasn't saved every change yet; restarting anyway, and checking after.")
+        clock.reboot(ctx, why="the clock to restart with Google Assistant on")
+        if system.CAST in system._packages(ctx, "-d") or hidden:
+            shell(ctx, "pm", "enable", system.CAST, check=False)
+        if hidden:
+            ctx.ui.say("Cast was hidden, and Android deleted its data then: the clock has to be set up again in "
+                       "the Google Home app (switch the phone's Secure DNS off while doing it).")
+    if "none-channel" not in system.channel(ctx):
+        raise SetupFailed("Google's updates aren't blocked any more (the update channel isn't none-channel). "
+                          "Run lck google off now, and report this with the log.")
+    install_screen_helper(ctx)
+
+
+def turn_on(ctx, cast: bool = True) -> None:
+    """cast is kept for the --with-cast flag: Assistant runs inside Cast, so Cast always comes back now."""
     _require_root(ctx)
     set_kiosk_voice(ctx, False)          # the mic is Google's from here
-    for p in ASSISTANT:
-        shell(ctx, "pm", "enable", p, check=False)
-    if cast:
-        su(ctx, f"mv {system.HIDE_SCRIPT} {HIDE_OFF}", check=False)
-    if not _wait_saved(ctx, ASSISTANT, disabled=False):
-        ctx.ui.say("Android hasn't saved every change yet; restarting anyway, and checking after.")
-    clock.reboot(ctx, why="the clock to restart with Google Assistant on")
-    if cast:
-        shell(ctx, "pm", "enable", system.CAST, check=False)
+    keep(ctx)
     if "none-channel" not in system.channel(ctx):
         raise SetupFailed("Google's updates aren't blocked any more (the update channel isn't none-channel). "
                           "Run lck google off now, and report this with the log.")
@@ -102,6 +122,7 @@ def turn_on(ctx, cast: bool = False) -> None:
 
 def turn_off(ctx) -> None:
     _require_root(ctx)
+    remove_screen_helper(ctx)
     installed = system._packages(ctx)
     for p in [*ASSISTANT, system.CAST]:
         if p in installed:
@@ -139,3 +160,77 @@ def status(ctx) -> dict:
     for k, v in report.items():
         ctx.ui.say(f"{k}: {v}")
     return report
+
+
+# Google's listening screen (the black screen and coloured bars) and its answer cards are drawn only in its own
+# clock face (assistant.launcher). Behind Kiosk Satellite, Assistant answered by voice with no screen, and Cast
+# crashed on each "Hey Google" ("Can not perform this action after onSaveInstanceState", 2026-12-11). This Magisk
+# module watches Assistant's log: on "OnVoiceInteractionChange active" it brings the clock face forward, and
+# LINGER seconds after the last "inactive" (follow-up questions cancel the wait) it brings Kiosk Satellite back.
+SCREEN_MODULE = "/data/adb/modules/lck-assistant-screen"
+SCREEN_TMP = "/data/local/tmp/lck-assistant-screen"
+LAUNCHER = "com.google.assistant.launcher/com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity"
+SCREEN_PROP = ("id=lck-assistant-screen\nname=Assistant screen (lck)\nversion=1\nversionCode=1\nauthor=lck\n"
+               "description=Shows Google Assistant's screen over Kiosk Satellite while it listens and answers.\n")
+SCREEN_PID = "/dev/lck-assistant-screen.pid"
+SCREEN_SERVICE = f"""#!/system/bin/sh
+# lck: Google Assistant's screen over Kiosk Satellite (lck/google.py). Magisk runs this at every start.
+PIDF={SCREEN_PID}
+if [ -f $PIDF ] && grep -q lck-assistant-screen /proc/$(cat $PIDF)/cmdline 2>/dev/null; then exit 0; fi
+echo $$ > $PIDF
+until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
+LINGER=6
+GEN=/dev/lck-assistant-screen.gen
+echo 0 > $GEN
+loop() {{
+  logcat -T 1 -s chromium:I | while read -r l; do
+    case "$l" in
+      *"OnVoiceInteractionChange active"*)
+        echo $(( $(cat $GEN) + 1 )) > $GEN
+        am start -n {LAUNCHER} >/dev/null 2>&1 ;;
+      *"OnVoiceInteractionChange inactive"*)
+        g=$(( $(cat $GEN) + 1 )); echo $g > $GEN
+        ( sleep $LINGER; [ "$(cat $GEN)" = "$g" ] && am start -n {kiosk.PKG}/.HomeAlias >/dev/null 2>&1 ) & ;;
+    esac
+  done
+}}
+while true; do
+  loop
+  sleep 5
+done
+"""
+
+
+def screen_helper_running(ctx) -> bool:
+    """From the helper's own pid file, not ps: right after the install, Magisk's log of the install command
+    (which names the module) was still in ps, and a ps match said "running" for a helper never started."""
+    out = su(ctx, f"grep -q {SCREEN_MODULE}/service.sh /proc/$(cat {SCREEN_PID})/cmdline && echo running",
+             check=False)
+    return "running" in out
+
+
+def install_screen_helper(ctx, sleep=time.sleep) -> None:
+    from pathlib import Path
+    folder = ctx.paths.root / "work" / "lck-assistant-screen"
+    folder.mkdir(parents=True, exist_ok=True)
+    # As bytes: LF line ends whatever the computer (a CRLF script fails on Android).
+    (folder / "service.sh").write_bytes(SCREEN_SERVICE.encode())
+    (folder / "module.prop").write_bytes(SCREEN_PROP.encode())
+    clock.adb(ctx, "push", folder / "service.sh", SCREEN_TMP + ".sh", timeout=60)
+    clock.adb(ctx, "push", folder / "module.prop", SCREEN_TMP + ".prop", timeout=60)
+    su(ctx, f"mkdir -p {SCREEN_MODULE} && cp {SCREEN_TMP}.sh {SCREEN_MODULE}/service.sh && "
+            f"cp {SCREEN_TMP}.prop {SCREEN_MODULE}/module.prop && chmod 755 {SCREEN_MODULE}/service.sh && "
+            f"chmod 644 {SCREEN_MODULE}/module.prop && rm {SCREEN_TMP}.sh {SCREEN_TMP}.prop")
+    if not screen_helper_running(ctx):
+        su(ctx, f"setsid sh {SCREEN_MODULE}/service.sh </dev/null >/dev/null 2>&1 &", check=False)
+        for _ in range(10):
+            if screen_helper_running(ctx):
+                break
+            sleep(2)
+        else:
+            raise SetupFailed("The Assistant screen helper didn't start.")
+    ctx.ui.say("Google's listening screen now shows over Kiosk Satellite while Assistant talks.")
+
+
+def remove_screen_helper(ctx) -> None:
+    su(ctx, f"pkill -f {SCREEN_MODULE}/service.sh; rm -rf {SCREEN_MODULE}", check=False)

@@ -155,6 +155,9 @@ class PluginStep(Step):
     recover = staticmethod(clock.recover_if_lost)   # lost the clock: wait, then start again
 
     def run(self, ctx) -> None:
+        if ctx.state.get("keep_google"):
+            ctx.ui.say("Casting Helper skipped: with Google kept, the clock's own Cast receives casts.")
+            return
         try:
             clock.require_clock(ctx)
             secret = _secret(ctx)

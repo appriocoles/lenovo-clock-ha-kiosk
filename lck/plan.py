@@ -71,6 +71,10 @@ class PrerequisitesStep(Step):
             fetch_apk(ctx)
         from lck import plugin
         plugin.fetch(ctx)              # Casting Helper: a failed download is silent, and skips its step
+        # Before the clock is touched: keep Google Assistant? It decides what the backup must hold (the pairing).
+        if ctx.state.get("keep_google") is None:
+            from lck.system import ask_keep_google
+            ctx.state["keep_google"] = ask_keep_google(ctx)
         # A full stop before the clock is touched: is it on a Wi-Fi that works now?
         if ctx.state.get("wifi_ready") is None and not clock.converted(ctx):
             from lck.system import ask_wifi_ready
@@ -125,7 +129,13 @@ class VerifyStep(Step):
             problems.append("Google's updates aren't blocked")
         if not is_device_owner(ctx):
             problems.append("Kiosk Satellite isn't device owner. Run: lck setup --from kiosk-grants")
-        if clock.shell(ctx, "pidof", CAST, check=False).strip():
+        if ctx.state.get("keep_google"):
+            from lck import google
+            if not clock.shell(ctx, "pidof", CAST, check=False).strip():
+                problems.append("Cast isn't running, and Google Assistant needs it. Run: lck google on")
+            if not google.screen_helper_running(ctx):
+                problems.append("the Assistant screen helper isn't running. Run: lck google on")
+        elif clock.shell(ctx, "pidof", CAST, check=False).strip():
             problems.append("Cast is running. Run: lck setup --from degoogle")
         if not clock.shell(ctx, "pidof", THINGS_APP, check=False).strip():
             problems.append("Lenovo's Things app isn't running, so the light sensor won't work")
