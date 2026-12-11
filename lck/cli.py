@@ -52,6 +52,12 @@ def _parser() -> argparse.ArgumentParser:
     w.add_argument("--usb", action="store_true",
                    help="use USB (BROM and fastboot mode) even if the clock answers over Wi-Fi")
 
+    g = sub.add_parser("google", help="switch Google Assistant on or off on a converted clock (the kiosk stays)")
+    common(g)
+    g.add_argument("state", choices=("on", "off"))
+    g.add_argument("--ip", type=_ip, help="the clock's address on your Wi-Fi")
+    g.add_argument("--with-cast", action="store_true", help="with on: let Cast run again too")
+
     st = sub.add_parser("status", help="show which setup steps are done")
     common(st)
 
@@ -230,6 +236,21 @@ def _wifi(args) -> int:
     return 0
 
 
+def _google(args) -> int:
+    from lck import google
+    ctx = _context(args)
+    ctx.ui.title(f"Google Assistant {args.state}")
+    fetch(f"platform-tools-{platform_id()}", ctx)
+    ctx.state["tools"] = Tools.locate(ctx.paths.cache)
+    if not ctx.state.get("ip"):
+        ctx.state["ip"] = _saved_ip(args) or clock.find_on_wifi(ctx)
+    if args.state == "on":
+        google.turn_on(ctx, cast=args.with_cast)
+    else:
+        google.turn_off(ctx)
+    return 0
+
+
 def _saved_ip(args) -> str | None:
     f = Paths(args.workdir).progress / f"{args.name}.json"
     try:
@@ -344,7 +365,8 @@ def main(argv=None) -> int:
         print(SUDO_NEEDED.format(command=" ".join(["sudo", prog, *sys.argv[1:]])), file=sys.stderr)
         return 2
     try:
-        return {"setup": _setup, "backup": _backup, "restore": _restore, "wifi": _wifi, "status": _status,
+        return {"setup": _setup, "backup": _backup, "restore": _restore, "wifi": _wifi, "google": _google,
+                "status": _status,
                 "selfcheck": _selfcheck}[args.command](args)
     except KeyboardInterrupt:
         print("\nStopped. Run the same command again to continue where you left off.", file=sys.stderr)
