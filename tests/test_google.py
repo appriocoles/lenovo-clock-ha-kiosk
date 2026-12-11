@@ -160,3 +160,17 @@ def test_the_command_line_takes_on_and_off():
     assert _parser().parse_args(["google", "off"]).state == "off"
     with pytest.raises(SystemExit):
         _parser().parse_args(["google", "maybe"])
+
+
+def test_status_reads_only(tmp_path):
+    runner = _runner(_prefs(False), _restrictions([]), installed=google.ASSISTANT, disabled=[])
+    runner.responses[BASE + ("shell", "cat", "/proc/meminfo")] = Result(0, "MemAvailable:     516116 kB\n")
+    ui = FakeUI()
+    r = google.status(ctx_for(tmp_path, runner=runner, ui=ui, ip="10.0.0.7"))
+    assert r["update channel"] == "none-channel" and r["free RAM"] == "504 MB"
+    assert r["Kiosk Satellite voice"] == "off"
+    assert r["com.google.assistant.core"] == "on, running"
+    assert r[system.CAST] == "not installed, running" or r[system.CAST].startswith("not installed")
+    changing = ("enable", "disable-user", "reboot", "mv", "settings")
+    assert not any(w in c for c in runner.calls for w in changing)
+    assert not any(SECRET in l for l in ui.lines)

@@ -54,7 +54,7 @@ def _parser() -> argparse.ArgumentParser:
 
     g = sub.add_parser("google", help="switch Google Assistant on or off on a converted clock (the kiosk stays)")
     common(g)
-    g.add_argument("state", choices=("on", "off"))
+    g.add_argument("state", choices=("on", "off", "status"))
     g.add_argument("--ip", type=_ip, help="the clock's address on your Wi-Fi")
     g.add_argument("--with-cast", action="store_true", help="with on: let Cast run again too")
 
@@ -244,7 +244,9 @@ def _google(args) -> int:
     ctx.state["tools"] = Tools.locate(ctx.paths.cache)
     if not ctx.state.get("ip"):
         ctx.state["ip"] = _saved_ip(args) or clock.find_on_wifi(ctx)
-    if args.state == "on":
+    if args.state == "status":
+        google.status(ctx)
+    elif args.state == "on":
         google.turn_on(ctx, cast=args.with_cast)
     else:
         google.turn_off(ctx)

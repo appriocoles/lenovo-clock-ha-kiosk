@@ -103,3 +103,26 @@ def turn_off(ctx) -> None:
     if back:
         raise SetupFailed(f"{', '.join(back)} came back on after the restart.")
     ctx.ui.say("Google Assistant is off, and Kiosk Satellite's voice is back on.")
+
+
+def status(ctx) -> dict:
+    """Read-only: what's on, what's running, free RAM, the update channel. Changes nothing."""
+    clock.require_clock(ctx)
+    installed, disabled = system._packages(ctx), system._packages(ctx, "-d")
+    apps = {}
+    for p in [*ASSISTANT, system.CAST, system.THINGS_APP, kiosk.PKG]:
+        state = "not installed" if p not in installed else ("off" if p in disabled else "on")
+        running = bool(shell(ctx, "pidof", p, check=False).strip())
+        apps[p] = state + (", running" if running else "")
+    mem = shell(ctx, "cat", "/proc/meminfo", check=False)
+    m = re.search(r"MemAvailable:\s+(\d+)", mem)
+    report = {
+        "update channel": system.channel(ctx).rsplit(" ", 1)[-1] or "?",
+        "free RAM": f"{int(m.group(1)) // 1024} MB" if m else "?",
+        "Kiosk Satellite voice": {True: "on", False: "off", None: "?"}[_voice(kiosk._prefs(ctx))],
+        "Kiosk Satellite home screen": "yes" if kiosk.home_app(ctx).startswith(kiosk.PKG + "/") else "no",
+        **apps,
+    }
+    for k, v in report.items():
+        ctx.ui.say(f"{k}: {v}")
+    return report
