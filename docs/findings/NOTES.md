@@ -212,3 +212,10 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   `OnVoiceInteractionChange active` and `inactive` within a second), which made the first screen helper flip to
   Google's clock face and back with no wake word (the owner). The helper now starts on `Conversation turn started.`
   (only real, mic-open turns) and returns to Kiosk Satellite only if it left it. **Observed.**
+- **Soak, 2026-12-11 13:13 to 12-13 13:17 (readings every 30 min, 97 rows):** while online (41 readings, 20 h,
+  to 12-12 09:14) every value held: the same Kiosk Satellite, Cast and Assistant processes (no restarts), 0
+  `am_crash`, screen helper running, `none-channel`, Kiosk Satellite in front, Cast setup state 60 (paired). Free
+  RAM 314 MB after the restart, about 270 MB in the afternoon, a drop to 188–200 MB around 22:00 (nightly Google
+  maintenance is a **Guess**), then steady at about 200–210 MB. **Observed.** From 12-12 09:44 the clock was off the
+  network (56 rows offline; Home Assistant lost it at 09:38; no ARP entry, no port answering on the LAN). Cause not
+  known yet: a freeze, power or Wi-Fi. **Open.**
