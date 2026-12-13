@@ -216,6 +216,5 @@ Evidence labels: **Observed** (read on a real clock or its backup), **Reported**
   to 12-12 09:14) every value held: the same Kiosk Satellite, Cast and Assistant processes (no restarts), 0
   `am_crash`, screen helper running, `none-channel`, Kiosk Satellite in front, Cast setup state 60 (paired). Free
   RAM 314 MB after the restart, about 270 MB in the afternoon, a drop to 188–200 MB around 22:00 (nightly Google
-  maintenance is a **Guess**), then steady at about 200–210 MB. **Observed.** From 12-12 09:44 the clock was off the
-  network (56 rows offline; Home Assistant lost it at 09:38; no ARP entry, no port answering on the LAN). Cause not
-  known yet: a freeze, power or Wi-Fi. **Open.**
+  maintenance is a **Guess**), then steady at about 200–210 MB. **Observed.** From 12-12 09:44 the clock was off: the
+  owner had switched it off (not a fault). So the soak covered 20 h of running, all clean.
